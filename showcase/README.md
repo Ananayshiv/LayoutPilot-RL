@@ -75,9 +75,10 @@ python -m pytest tests/test_studio.py
 - The score is a hand-written rule set, not human judgement. A layout can score 1.0 and still look plain.
 - Elements may touch, because the rules only forbid overlap. The demo draws a few pixels of padding.
 - With 10,000 score checks, annealing matches the policy on the sizes it trained on.
-- This score is cheap to compute, so fewer checks is not the same as faster. In the browser engine on one laptop
-  (`node tests/timing.mjs`, 60 posters) the policy took about 0.25 s per poster, annealing with 3,000 checks about the
-  same, and annealing with 10,000 about 0.85 s. Neither is optimised, and a smarter incremental score would speed up annealing.
+- This score is cheap to compute, so fewer checks does not mean faster. One poster at a time on a CPU
+  (`node tests/timing.mjs`), annealing with 10,000 checks takes about 22 ms and the policy about 190 ms, so
+  **annealing is roughly 9 times faster**. In a batch of 1,000 on a laptop RTX 3050 it reverses: 0.3 s for the policy,
+  31 s for this repo's annealing. Neither is optimised. The case for the policy is scores that are expensive to query.
 - `gamma = 0` uses the main run's other hyperparameters, so its gap includes any tuning it would have benefited from.
 - In the demo, changing the layout while the policy is moving is outside its training conditions.
 - The first version of this score had no per-element charge, and the policy traded slivers of overlap for
