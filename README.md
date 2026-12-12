@@ -2,6 +2,16 @@
 
 PyTorch implementation of discrete-action actor–critic **PPO-Clip**, GAE, KL monitoring, and optional behavior-cloning (BC) initialization from a greedy layout solver. Includes an independently defined geometric gold metric and diagnostic tools for learned-reward optimization, extreme tails, ensemble uncertainty and proposal shift.
 
+## Live demo
+
+**[Drag a poster apart and watch the policy repair it](https://ananayshiv.github.io/LayoutPilot-RL/)** (runs in your browser)
+
+![The policy finishes clean while greedy search and annealing get stuck](showcase/demo/race.gif)
+
+The newest version drops the target layout entirely. A 228K-parameter transformer trained with PPO lays out random posters of 3 to 6 elements around a photo. On 1,000 held-out posters it produces about as many clean layouts as simulated annealing does with 10,000 score checks per poster, while making **none** itself. The race above was picked as an example; averages, intervals and limits are in [`showcase/`](showcase/README.md).
+
+The rest of this page covers the original version, where the target layout is given.
+
 **Headline (v2, 5 seeds, 200 held-out layouts):** with 524K environment steps, PPO reaches **0.921** and closes **~90% of the gap** to a greedy oracle that queries the true reward 25 times per step, while making **zero** reward queries itself. See the [budget sweep](#budget-sweep-is-ppo-under-trained-v2).
 
 ## v1 results — single run, 60 held-out procedural layouts (superseded by the sweep below)

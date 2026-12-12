@@ -1,0 +1,345 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LayoutPilot Live</title>
+<meta name="claude:search" content="A live reinforcement learning demo. A small transformer trained with PPO arranges poster elements in the browser: drag the photo subject or any box and the layout repairs itself. It races the policy against greedy search and simulated annealing, shows move probabilities, and reports held-out results. Styled like a print proof sheet.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@75..125,400..900&display=swap" rel="stylesheet">
+<style>
+/* VOICE a working tool shown to colleagues, confident and exact
+   IDEA a printer's proof sheet: the poster on the press, process inks as the only colours
+   PICTURE the live poster, large, that rearranges itself when you drag things
+   COLOUR yellow title field, white sheet, black ink; magenta = the RL policy, cyan = search
+   TYPE Archivo, expanded heavy for titles and figures, normal for text
+   LAYOUT poster left, readout right; race of three below; results chart; phone stacks poster first */
+:root{color-scheme:light dark;--bg:light-dark(#fff,#111214);--ink:light-dark(#111,#f2f2f0);--mute:light-dark(#555a60,#a9aeb5);--rule:light-dark(#d4d6d9,#34373c);--pane:light-dark(#f3f4f5,#1b1d20);--y:light-dark(#ffd60a,#e8c000);--m:light-dark(#d6006f,#ff4fa3);--c:light-dark(#007ba8,#3cc0ee);--ok:light-dark(#167a3c,#59d48a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Archivo,system-ui,sans-serif;overflow-x:clip}
+h1,h2{font-stretch:118%;font-weight:800;letter-spacing:-.02em;line-height:1.05;margin:0;text-wrap:balance}
+h1{font-size:clamp(32px,4.4vw,50px)}h2{font-size:clamp(25px,3vw,34px)}
+p{margin:.5em 0;max-width:68ch}
+.band{padding:clamp(26px,4vw,56px) max(5vw,16px)}.wrap{max-width:1180px;margin:0 auto}
+.top{background:var(--y);color:#111;padding-block:clamp(18px,2.4vw,30px)}.top p{font-size:17px;margin-bottom:0}
+.desk{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);gap:clamp(20px,4vw,52px);align-items:start}
+canvas{display:block;width:100%;touch-action:none}
+#stage{cursor:grab;box-shadow:0 0 0 1px var(--rule);max-width:560px;margin:0 auto}#stage.drag{cursor:grabbing}
+button{font:600 16px Archivo,sans-serif;min-height:46px;padding:0 18px;border:2px solid var(--ink);background:var(--bg);color:var(--ink);cursor:pointer;border-radius:3px}
+button:hover{background:var(--pane)}button.go{background:var(--m);border-color:var(--m);color:light-dark(#fff,#111)}button.go:hover{filter:brightness(1.08)}
+button:disabled{opacity:.5;cursor:default}
+:focus-visible{outline:3px solid var(--c);outline-offset:2px}
+.row{display:flex;flex-wrap:wrap;gap:10px}
+label.ck{display:inline-flex;align-items:center;gap:9px;min-height:44px;margin-right:18px;cursor:pointer}label.ck input{width:20px;height:20px;accent-color:var(--m)}
+.big{display:flex;align-items:baseline;gap:14px;margin:18px 0 6px}.big b{font-size:60px;line-height:1;font-weight:800;font-stretch:118%;font-variant-numeric:tabular-nums}
+.tag{font-weight:700;color:var(--mute)}.tag.y{color:var(--ok)}
+.rules{display:grid;gap:7px;margin:14px 0}.rules div{display:grid;grid-template-columns:150px 1fr 46px;gap:10px;align-items:center;font-size:15px}
+.rules i{height:10px;background:var(--pane);position:relative;overflow:hidden}.rules i::after{content:"";position:absolute;inset:0;width:var(--v);background:var(--ink)}.rules span:last-child{text-align:right;font-variant-numeric:tabular-nums}
+.fig{position:relative;height:150px;background:var(--pane)}.fig svg{position:absolute;inset:0;width:100%;height:100%}
+.note{font-size:14px;color:var(--mute);min-height:42px}
+.three{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(12px,2.4vw,30px);margin:20px 0}
+.three h3{margin:10px 0 0;font-size:18px}.three .rl h3{color:var(--m)}.three .se h3{color:var(--c)}.three p{margin:2px 0;font-size:15px;font-variant-numeric:tabular-nums}.three canvas{box-shadow:0 0 0 1px var(--rule)}
+.tally{background:var(--pane);padding:16px 18px;margin-top:16px}.tally div{display:grid;grid-template-columns:190px 1fr 60px;gap:12px;align-items:center;margin:8px 0}.tally i{height:18px;background:var(--bg);position:relative}.tally i::after{content:"";position:absolute;inset:0;width:var(--v);background:var(--k)}.tally span:last-child{text-align:right;font-weight:700}
+#chart{height:360px;margin-top:18px}
+svg text{font:14px Archivo,sans-serif;fill:var(--ink)}
+.cols{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px clamp(24px,5vw,64px)}.cols h3{margin:14px 0 0}
+table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}th,td{text-align:right;padding:8px 6px;border-bottom:1px solid var(--rule)}th:first-child,td:first-child{text-align:left}tr.hl td{color:var(--m);font-weight:700}
+@media(max-width:760px){.desk,.cols{grid-template-columns:minmax(0,1fr)}.three{gap:8px}.three h3{font-size:15px}.three p{font-size:13px}.rules div{grid-template-columns:118px 1fr 42px}.tally div{grid-template-columns:112px 1fr 46px;font-size:14px}table{font-size:13px}}
+</style>
+</head>
+<body>
+<header class="top band"><div class="wrap"><h1>Drag anything. The layout repairs itself.</h1>
+<p>A small neural network, trained from scratch with PPO, places every element. It never sees a target layout, and it never calls the scoring function while it works.</p></div></header>
+
+<section class="band"><div class="wrap desk">
+  <div><canvas id="stage" aria-label="Poster. Drag the picture or any text block."></canvas></div>
+  <div>
+    <div class="row"><button class="go" id="fix">Fix this layout</button><button id="best">Best of 8</button><button id="mess">Make a mess</button><button id="brief">New poster</button></div>
+    <div style="margin-top:8px"><label class="ck"><input type="checkbox" id="live" checked>React while I drag</label><label class="ck"><input type="checkbox" id="wander">Let the photo wander</label><label class="ck"><input type="checkbox" id="think">Show its next-move odds</label></div>
+    <div class="big"><b id="sc">0.00</b><span class="tag" id="tag"></span></div>
+    <div class="rules" id="rules"></div>
+    <div class="fig"><svg id="trace" role="img" aria-label="Score after each move"></svg></div>
+    <p class="note" id="note">Score after each move. 1.00 means no rule is broken.</p>
+  </div>
+</div></section>
+
+<section class="band" style="background:var(--pane)"><div class="wrap">
+  <h2>Same poster, three solvers</h2>
+  <p>All three use the same moves. Greedy search and annealing test moves against the true score. The policy just looks at the poster and acts.</p>
+  <div class="row"><button class="go" id="race">Start a race</button><button id="many">Run 50 races</button></div>
+  <div class="three">
+    <div class="rl"><canvas id="r0"></canvas><h3>RL policy</h3><p id="q0"></p><p id="s0"></p></div>
+    <div class="se"><canvas id="r1"></canvas><h3>Greedy search</h3><p id="q1"></p><p id="s1"></p></div>
+    <div class="se"><canvas id="r2"></canvas><h3>Annealing</h3><p id="q2"></p><p id="s2"></p></div>
+  </div>
+  <div class="tally" style="background:var(--bg)"><b id="tn">No races finished yet</b><div id="tl" style="display:block;margin:0"></div></div>
+</div></section>
+
+<section class="band"><div class="wrap">
+  <h2 id="find"></h2>
+  <p id="findp"></p>
+  <div class="fig" id="chart" style="background:none"><svg role="img" aria-label="Share of clean layouts against score queries per poster"></svg></div>
+  <div id="tab" style="overflow-x:auto"></div>
+  <p class="note" id="fine"></p>
+</div></section>
+
+<section class="band" style="background:var(--pane)"><div class="wrap">
+  <h2>How it works</h2>
+  <div class="cols">
+    <div><h3>What it sees</h3><p>One token per element and per photo subject: position, size, role, time left. There is no target position anywhere in the input.</p></div>
+    <div><h3>What it does</h3><p>Up to 40 moves. Each one slides one element a small or large step in one of four directions, or leaves things alone.</p></div>
+    <div><h3>The network</h3><p>A 3-layer transformer with about 228,000 parameters. Attention is biased by the geometry between each pair of boxes, so it handles any number of elements.</p></div>
+    <div><h3>Why reinforcement learning</h3><p>Boxes block each other, so the next best move often leads to a dead end. The reward is the change in score, and the value function lets the policy accept a loss now for a better layout later.</p></div>
+    <div><h3>What the score checks</h3><p>No overlaps, photo subject uncovered, headline to button in reading order, shared edges or centres, related text kept close. Every element that breaks a hard rule costs extra.</p></div>
+    <div><h3>What it does not show</h3><p>The score is a hand-written rule set, not a human opinion of good design. With enough queries, annealing can match or beat the policy on score. Dragging while it runs is also outside what it was trained on.</p></div>
+  </div>
+</div></section>
+
+<script>
+__ENGINE__
+const PACK = __WEIGHTS__, RESULTS = __RESULTS__;
+{
+const $ = id => document.getElementById(id);
+const bin = atob(PACK.b64), u8 = new Uint8Array(bin.length);
+for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+const net = new Net(PACK.meta, u8.buffer);
+
+const THEMES = [
+  { bg: "#123a5c", ink: "#fff6df", hot: "#ff7a3d", art: "moon", h: ["NIGHT", "SWIM"], s: "Open water after dark", b: "Meet at the old pier at nine. Bring a towel, a torch and a friend.", c: "Save my spot", l: ["PIER 9", "SWIM CO"], g: ["FREE", "9 PM"], s2: "Bring a friend, stay warm" },
+  { bg: "#f7c6d0", ink: "#3b1030", hot: "#c81d4e", art: "vase", h: ["CLAY", "CLUB"], s: "Six weeks at the wheel", b: "Small evening classes for beginners. All glazes and firing included.", c: "Book a wheel", l: ["KILN", "STUDIO 4"], g: ["NEW", "6 WKS"], s2: "No experience needed" },
+  { bg: "#e9542b", ink: "#fff3e0", hot: "#17324d", art: "sun", h: ["HIGH", "NOON"], s: "A day of desert jazz", b: "Twelve bands, two stages, one long lunch under the cottonwoods.", c: "Get tickets", l: ["MESA", "KXRT 91"], g: ["12 ACTS", "ALL DAY"], s2: "Two stages, one long lunch" },
+  { bg: "#1d5c46", ink: "#f4f7d9", hot: "#f5b82e", art: "hill", h: ["LONG", "WALK"], s: "Ridge to river in a day", b: "Twenty miles with a guide, hot soup at the hut and a bus back home.", c: "Join the walk", l: ["RIDGE", "TRAIL CO"], g: ["20 MI", "SAT"], s2: "Guided, with a bus home" }];
+const FONT = "Archivo, Arial, sans-serif";
+
+function art(g, kind, x, y, w, h, th) {
+  g.save(); g.translate(x, y);
+  const r = Math.min(w, h) / 2;
+  g.fillStyle = "#ffffff22"; g.beginPath(); g.roundRect(0, 0, w, h, 10); g.fill(); g.clip();
+  if (kind === "moon" || kind === "sun") {
+    const gr = g.createLinearGradient(0, 0, 0, h);
+    gr.addColorStop(0, kind === "sun" ? "#ffe27a" : "#fdf3cf"); gr.addColorStop(1, kind === "sun" ? "#ffab2e" : "#e6cf8a");
+    g.fillStyle = gr; g.beginPath(); g.arc(w / 2, h * .46, r * .82, 0, 7); g.fill();
+    g.strokeStyle = kind === "sun" ? "#b93816" : "#2f7396"; g.lineWidth = h * .035;
+    for (let k = 0; k < 4; k++) { g.beginPath(); for (let i = 0; i <= 24; i++) { const X = w * i / 24, Y = h * (.68 + k * .09) + Math.sin(i * .9 + k) * h * .016; i ? g.lineTo(X, Y) : g.moveTo(X, Y); } g.stroke(); }
+  } else if (kind === "vase") {
+    g.fillStyle = "#2f6f68"; for (const [a, l] of [[-.5, .5], [0, .58], [.45, .48]]) { g.save(); g.translate(w / 2, h * .48); g.rotate(a); g.beginPath(); g.ellipse(0, -h * l * .5, w * .07, h * l * .42, 0, 0, 7); g.fill(); g.restore(); }
+    g.fillStyle = "#b5432f"; g.beginPath(); g.moveTo(w * .38, h * .46); g.lineTo(w * .62, h * .46); g.bezierCurveTo(w * .6, h * .56, w * .84, h * .62, w * .78, h * .78); g.bezierCurveTo(w * .74, h * .95, w * .26, h * .95, w * .22, h * .78); g.bezierCurveTo(w * .16, h * .62, w * .4, h * .56, w * .38, h * .46); g.fill();
+    g.fillStyle = "#f3d9b8"; g.fillRect(w * .2, h * .69, w * .6, h * .05);
+  } else {
+    g.fillStyle = "#f5d782"; g.beginPath(); g.arc(w * .68, h * .3, r * .28, 0, 7); g.fill();
+    for (const [c, a, b] of [["#5f9b7a", .28, .5], ["#2f7457", .62, .62], ["#12382b", .35, .8]]) { g.fillStyle = c; g.beginPath(); g.moveTo(-w * .2, h); g.lineTo(w * a, h * (b - .25)); g.lineTo(w * 1.2, h); g.fill(); }
+  }
+  g.restore();
+}
+function fit(g, lines, w, h, weight, lead = 1) {
+  g.font = `${weight} 100px ${FONT}`;
+  return Math.min(h / lines.length / lead, 100 * w / Math.max(...lines.map(l => g.measureText(l).width)));
+}
+function wrapText(g, text, w, h) {
+  for (let z = 26; z > 7; z -= .5) {
+    g.font = `500 ${z}px ${FONT}`;
+    const out = []; let cur = "";
+    for (const k of text.split(" ")) { const n = cur ? cur + " " + k : k; if (g.measureText(n).width > w && cur) { out.push(cur); cur = k; } else cur = n; }
+    out.push(cur);
+    if (out.length * z * 1.25 <= h && out.every(l => g.measureText(l).width <= w)) return [out, z];
+  }
+  return [[text], 8];
+}
+function poster(cv, st, th, opt = {}) {
+  const cw = cv.clientWidth, ch = cw * 4 / 3, dpr = Math.min(devicePixelRatio || 1, 2);
+  if (cv.width !== Math.round(cw * dpr)) { cv.width = Math.round(cw * dpr); cv.height = Math.round(ch * dpr); cv.style.height = ch + "px"; }
+  const g = cv.getContext("2d"), k = cw * dpr / 600;
+  g.setTransform(k, 0, 0, k, 0, 0);
+  g.fillStyle = th.bg; g.fillRect(0, 0, 600, 800);
+  for (const b of st.subj) art(g, th.art, b.x * 600, b.y * 800, b.w * 600, b.h * 800, th);
+  const seen = {};
+  st.els.forEach((e, i) => {
+    const k = seen[e.role] = (seen[e.role] ?? -1) + 1, inset = e.role > 2 ? 5 : 2;   // repeats get their own words
+    const x = e.x * 600 + inset, y = e.y * 800 + inset, w = e.w * 600 - 2 * inset, h = e.h * 800 - 2 * inset;
+    const sub = k % 2 ? th.s2 : th.s, logo = th.l[k % 2], badge = th.g[k % 2];
+    g.textBaseline = "middle"; g.textAlign = "center"; g.fillStyle = th.ink;
+    if (e.role === 0) { const L = w / h > 3.4 ? [th.h.join(" ")] : th.h, z = fit(g, L, w, h, 900, .86); g.font = `900 ${z}px ${FONT}`; L.forEach((l, j) => g.fillText(l, x + w / 2, y + h / 2 + (j - (L.length - 1) / 2) * z * .86 + z * .05)); }
+    if (e.role === 1) { const z = fit(g, [sub], w, h, 700); g.font = `700 ${z}px ${FONT}`; g.fillText(sub, x + w / 2, y + h / 2); }
+    if (e.role === 2) { const txt = k % 2 ? "Rain or shine. Doors open half an hour early." : th.b, [L, z] = wrapText(g, txt, w, h); g.textAlign = "left"; L.forEach((l, j) => g.fillText(l, x, y + h / 2 + (j - (L.length - 1) / 2) * z * 1.25)); }
+    if (e.role === 3) { g.fillStyle = th.hot; g.beginPath(); g.roundRect(x, y, w, h, h / 2); g.fill(); g.fillStyle = "#fff"; const z = fit(g, [th.c], w * .74, h * .5, 700); g.font = `700 ${z}px ${FONT}`; g.fillText(th.c, x + w / 2, y + h / 2 + 1); }
+    if (e.role === 4) { g.strokeStyle = th.ink; g.lineWidth = 3; g.strokeRect(x + 1.5, y + 1.5, w - 3, h - 3); const z = fit(g, [logo], w * .78, h * .62, 800); g.font = `800 ${z}px ${FONT}`; g.fillText(logo, x + w / 2, y + h / 2 + 1); }
+    if (e.role === 5) { g.fillStyle = th.hot; g.beginPath(); g.ellipse(x + w / 2, y + h / 2, w / 2, h / 2, 0, 0, 7); g.fill(); g.fillStyle = "#fff"; const z = fit(g, [badge], w * .74, h * .4, 800); g.font = `800 ${z}px ${FONT}`; g.fillText(badge, x + w / 2, y + h / 2); }
+    if (opt.hi === i) { g.strokeStyle = "#ff2f92"; g.lineWidth = 4; g.strokeRect(x - 5, y - 5, w + 10, h + 10); }
+  });
+  if (opt.odds) st.els.forEach((e, i) => MOVES.forEach((m, j) => {
+    const pr = opt.odds[i * 8 + j]; if (pr < .02) return;
+    const x = (e.x + e.w / 2) * 600, y = (e.y + e.h / 2) * 800, L = (j > 3 ? 92 : 48), dx = Math.sign(m[0]), dy = Math.sign(m[1]), X = x + dx * L, Y = y + dy * L, t = 3 + 12 * pr;
+    for (const [c, q] of [["#fff", 4], ["#ff2f92", 0]]) { g.strokeStyle = g.fillStyle = c; g.lineWidth = t + q; g.beginPath(); g.moveTo(x, y); g.lineTo(X, Y); g.stroke(); g.beginPath(); const a = t + 5 + q; g.moveTo(X + dx * a * 1.5, Y + dy * a * 1.5); g.lineTo(X - dy * a, Y + dx * a); g.lineTo(X + dy * a, Y - dx * a); g.fill(); }
+    g.font = `800 17px ${FONT}`; g.textAlign = "center"; g.lineWidth = 5; g.strokeStyle = "#fff"; g.fillStyle = "#a80057";
+    const tx = X + dx * 40, ty = Y + dy * 34; g.strokeText(Math.round(pr * 100) + "%", tx, ty); g.fillText(Math.round(pr * 100) + "%", tx, ty);
+  }));
+}
+const ease = (show, st, f = .3) => { let live = false; for (const k of ["els", "subj"]) st[k].forEach((e, i) => { const d = show[k][i]; for (const a of ["x", "y"]) { const v = e[a] - d[a]; if (Math.abs(v) > 5e-4) { d[a] += v * f; live = true; } else d[a] = e[a]; } }); return live; };
+const deep = s => ({ els: s.els.map(e => ({ ...e })), subj: s.subj.map(e => ({ ...e })) });
+
+// ---- main stage ----
+const seeded = rng(11), rnd = Math.random;
+let touched = false, plan = null, S, show, theme = 0, t = HORIZON, trace = [], drag = null, hi = -1, odds = null, dirty = true;
+const RULES = [["overlap", "No overlaps"], ["subject", "Subject visible"], ["order", "Reading order"], ["align", "Aligned"], ["gap", "Text grouped"]];
+$("rules").innerHTML = RULES.map(([k, n]) => `<div><span>${n}</span><i id="m_${k}"></i><span id="v_${k}"></span></div>`).join("");
+
+function think() {
+  odds = null;
+  if (!$("think").checked) return;
+  const l = net.forward(S, Math.min(t, HORIZON - 1)), m = Math.max(...l), e = Array.from(l, v => Math.exp(v - m)), z = e.reduce((a, b) => a + b, 0);
+  odds = e.map(v => v / z);
+}
+function start() { touched = false; plan = null; t = 0; trace = [score(S)]; readout(); }
+function readout() {
+  const p = penalties(S), sc = score(S), clean = isClean(S);
+  $("sc").textContent = sc.toFixed(2);
+  $("tag").textContent = clean ? "Clean layout" : "Rules broken"; $("tag").className = "tag" + (clean ? " y" : "");
+  for (const [k] of RULES) { const v = Math.round(100 * clamp(1 - p[k], 0, 1)); $("m_" + k).style.setProperty("--v", v + "%"); $("v_" + k).textContent = v + "%"; }
+  drawTrace(); dirty = true;
+}
+function drawTrace() {
+  const s = $("trace"), w = s.clientWidth, h = s.clientHeight, T = trace.slice(-120);
+  if (!w) return;
+  const lo = Math.min(0, ...T), X = i => 12 + i * (w - 56) / Math.max(40, T.length - 1), Y = v => 14 + (1 - v) / (1 - lo) * (h - 28);
+  let out = `<line x1="0" x2="${w}" y1="${Y(1)}" y2="${Y(1)}" stroke="var(--rule)"/><text x="${w - 8}" y="${Y(1) + 16}" text-anchor="end">1.00</text>`, dips = 0;
+  for (let i = 1; i < T.length; i++) { const down = T[i] < T[i - 1] - 1e-4; dips += down; out += `<line x1="${X(i - 1)}" y1="${Y(T[i - 1])}" x2="${X(i)}" y2="${Y(T[i])}" stroke="var(${down ? "--m" : "--ink"})" stroke-width="${down ? 5 : 2.5}" stroke-linecap="round"/>`; }
+  out += `<circle cx="${X(T.length - 1)}" cy="${Y(T.at(-1))}" r="5" fill="var(--ink)"/>`;
+  s.innerHTML = out;
+  $("note").textContent = trace.length < 2 ? (plan ? "Best of 8 sampled attempts, picked with 8 score checks. Replaying the winner." : "Score after each move. 1.00 means no rule is broken.") :
+    (dips ? (touched ? "Pink: the score fell, from your change or from a move the policy accepted on the way to something better." : `Pink: ${dips} ${dips === 1 ? "move" : "moves"} that lowered the score on the way to a better layout. Greedy search can never do that.`) : "Every move so far raised the score.");
+}
+function policyMove() {
+  if (t >= HORIZON) return;
+  const l = plan ? new Float32Array(65).fill(-1e9) : net.forward(S, t);
+  if (plan) l[plan[t]] = 0;
+  if (drag && drag.kind === "els") for (let j = 0; j < 8; j++) l[drag.i * 8 + j] = -1e9;   // hold what the user is holding
+  let a = 0; for (let i = 1; i < 65; i++) if (l[i] > l[a]) a = i;
+  hi = a === STAY ? -1 : a >> 3;
+  move(S, a); t++;
+  if (a !== STAY || t === HORIZON) trace.push(score(S));
+  if (t === HORIZON) { hi = -1; plan = null; }
+  think(); readout();
+}
+function newBrief(r = rnd) { theme = (theme + 1) % THEMES.length; S = randomBrief(r); show = deep(S); t = HORIZON; trace = [score(S)]; hi = -1; think(); readout(); }
+$("fix").onclick = start;
+// eight sampled attempts, one score check each, then replay the winner
+$("best").onclick = async () => {
+  const b = $("best"), from = deep(S); let top = -9, win = null; t = HORIZON; b.disabled = true;
+  for (let k = 0; k < 8; k++) {
+    b.textContent = `Try ${k + 1} of 8`; await new Promise(q => setTimeout(q));
+    const s = deep(from), acts = [];
+    for (let u = 0; u < HORIZON; u++) {
+      const l = net.forward(s, u), m = Math.max(...l); let z = 0, a = STAY;
+      for (let i = 0; i < 65; i++) z += (l[i] = Math.exp(l[i] - m));
+      let x = rnd() * z; for (let i = 0; i < 65; i++) if ((x -= l[i]) <= 0) { a = i; break; }
+      acts.push(a); move(s, a);
+    }
+    const v = score(s); if (v > top) { top = v; win = acts; }
+  }
+  b.textContent = "Best of 8"; b.disabled = false; 
+  S = from; start(); plan = win; drawTrace();
+};
+$("mess").onclick = () => { for (const e of S.els) place(e, rnd(), rnd()); t = HORIZON; trace = [score(S)]; hi = -1; think(); readout(); };
+$("brief").onclick = () => newBrief();
+$("think").onchange = () => { think(); dirty = true; };
+
+const cv = $("stage"), at = ev => { const b = cv.getBoundingClientRect(); return [(ev.clientX - b.left) / b.width, (ev.clientY - b.top) / b.height]; };
+cv.onpointerdown = ev => {
+  const [x, y] = at(ev), hit = e => x >= e.x && x <= e.x + e.w && y >= e.y && y <= e.y + e.h;
+  let i = S.els.findLastIndex(hit), kind = "els";
+  if (i < 0) { i = S.subj.findLastIndex(hit); kind = "subj"; }
+  if (i < 0) return;
+  const e = S[kind][i]; drag = { kind, i, dx: x - e.x, dy: y - e.y }; cv.setPointerCapture(ev.pointerId); cv.classList.add("drag");
+};
+cv.onpointermove = ev => {
+  if (!drag) return;
+  const [x, y] = at(ev), e = S[drag.kind][drag.i], ox = e.x, oy = e.y;
+  if (drag.kind === "els") place(e, x - drag.dx, y - drag.dy);
+  else { e.x = snap(clamp(x - drag.dx, 0, 1 - e.w)); e.y = snap(clamp(y - drag.dy, 0, 1 - e.h)); }
+  if (e.x !== ox || e.y !== oy) { if ($("live").checked) { plan = null; t = 0; } else t = HORIZON; touched = true; trace.push(score(S)); think(); readout(); }
+};
+cv.onpointerup = cv.onpointercancel = () => { if (!drag) return; drag = null; cv.classList.remove("drag"); if ($("live").checked) start(); };
+
+// ---- wandering photo: it glides somewhere new, then the policy gets time to settle ----
+let goal = null, rest = 0;
+function wander(now) {
+  if (!$("wander").checked || drag) { goal = null; return; }
+  if (!goal) {
+    if (now < rest) return;
+    const i = Math.floor(rnd() * S.subj.length), e = S.subj[i];
+    goal = { i, x: snap(rnd() * (1 - e.w)), y: snap(rnd() * (1 - e.h)) };
+  }
+  const e = S.subj[goal.i], dx = goal.x - e.x, dy = goal.y - e.y;
+  if (Math.abs(dx) < G / 2 && Math.abs(dy) < G / 2) { goal = null; rest = now + 4500; return; }
+  if (Math.abs(dx) >= G / 2) e.x = snap(e.x + Math.sign(dx) * G);
+  if (Math.abs(dy) >= G / 2) e.y = snap(e.y + Math.sign(dy) * G);
+  touched = true; plan = null; t = 0; trace.push(score(S)); readout();
+}
+
+// ---- race ----
+let R = null, raceDirty = true; const tally = { n: 0, w: [0, 0, 0] }, BUD = 1000, NAMES = ["RL policy", "Greedy search", "Annealing, 1,000"];
+const sched = (RESULTS && RESULTS.annealing_schedules && RESULTS.annealing_schedules["1000"]) || [.15, .02];
+function newRace(r = rnd) { raceDirty = true; const s = randomBrief(r, 3, 6); R = { th: THEMES[Math.floor(rnd() * 4)], s: [deep(s), deep(s), deep(s)], show: [deep(s), deep(s), deep(s)], q: [0, 0, 0], done: [false, false, false], t: 0, an: new Anneal(s, BUD, rnd, ...sched), go: false, counted: false }; }
+function raceTick() {
+  if (!R.done[0]) { move(R.s[0], net.act(R.s[0], R.t).a); if (++R.t >= HORIZON) R.done[0] = true; }
+  if (!R.done[1]) { const g = greedyMove(R.s[1]); R.q[1] += g.q; if (g.a === STAY || R.t >= HORIZON) R.done[1] = true; else move(R.s[1], g.a); }
+  if (!R.done[2]) { R.done[2] = R.an.run(BUD / HORIZON); R.s[2] = R.done[2] ? clone(R.an.best) : clone(R.an.s); R.q[2] = R.an.i; }
+  if (R.done.every(Boolean) && !R.counted) { R.counted = true; R.go = false; tally.n++; R.s.forEach((s, i) => { tally.w[i] += isClean(s); }); drawTally(); }
+}
+function raceText() { R.s.forEach((s, i) => { $("q" + i).textContent = `${R.q[i].toLocaleString()} score checks`; $("s" + i).textContent = `${score(s).toFixed(2)}${R.done[i] ? (isClean(s) ? ", clean" : ", rules broken") : ""}`; }); }
+function drawTally() {
+  $("tn").textContent = tally.n ? `Clean layouts after ${tally.n} ${tally.n === 1 ? "race" : "races"}` : "No races finished yet";
+  $("tl").innerHTML = NAMES.map((n, i) => { const v = tally.n ? Math.round(100 * tally.w[i] / tally.n) : 0; return `<div><span>${n}</span><i style="--v:${v}%;--k:var(${i ? "--c" : "--m"})"></i><span>${v}%</span></div>`; }).join("");
+}
+$("race").onclick = () => { newRace(); R.go = true; };
+$("many").onclick = async () => {
+  $("many").disabled = $("race").disabled = true;
+  for (let k = 0; k < 50; k++) { newRace(); while (!R.counted) raceTick(); R.show = R.s.map(deep); raceDirty = true; raceText(); $("many").textContent = `Race ${k + 1} of 50`; await new Promise(r => setTimeout(r)); }
+  $("many").textContent = "Run 50 more"; $("many").disabled = $("race").disabled = false;
+};
+
+// ---- results ----
+function results() {
+  if (!RESULTS) { $("find").textContent = "Held-out results are still being computed"; return; }
+  const set = Object.values(RESULTS.sets), [a, b] = set, row = (s, m) => s.rows.find(r => r.method === m), pc = v => (100 * v).toFixed(1) + "%";
+  const rl = row(a, "RL policy"), gr = row(a, "Greedy search"), my = a.rows.find(r => r.method.startsWith("RL without"));
+  $("find").textContent = `${Math.round(rl.clean * 100)}% clean layouts, up from ${Math.round(gr.clean * 100)}% with greedy search`;
+  $("findp").textContent = `Measured on ${a.n.toLocaleString()} posters it never trained on, ${rl.seeds > 1 ? `averaged over ${rl.seeds} training runs` : "from one training run so far"}.` + (my ? ` The same network trained without looking ahead reaches ${Math.round(my.clean * 100)}%, so learning to look ahead is what makes the difference.` : "");
+  $("tab").innerHTML = `<table><thead><tr><th>Method</th><th>Score checks</th><th>Score</th><th>Clean, 3 to 6 elements</th><th>Clean, 7 to 8 (never trained)</th></tr></thead><tbody>${a.rows.filter(r => r.method !== "Start").map(r => `<tr class="${r.method === "RL policy" ? "hl" : ""}"><td>${r.method.replace("RL without lookahead (gamma = 0)", "RL without lookahead")}</td><td>${r.queries.toLocaleString()}</td><td>${r.score.toFixed(3)}</td><td>${pc(r.clean)}</td><td>${pc(row(b, r.method).clean)}</td></tr>`).join("")}</tbody></table>`;
+  $("fine").textContent = "Clean means no overlap, photo subject fully visible and reading order correct. Annealing settings were tuned separately for each budget on other posters.";
+  const s = $("chart").firstElementChild, draw = () => {
+    const w = s.clientWidth, h = s.clientHeight, L = 48, Rr = 18, B = 46, X = q => L + (q ? 46 + Math.log10(q) / 4 * (w - L - Rr - 46) : 0) + 14, Y = v => 22 + (1 - v) * (h - 22 - B);
+    let o = [0, .25, .5, .75, 1].map(v => `<line x1="${L}" x2="${w - Rr}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--rule)"/><text x="${L - 8}" y="${Y(v) + 5}" text-anchor="end">${v * 100}%</text>`).join("");
+    o += [0, 10, 100, 1000, 10000].map(q => `<text x="${X(q) - (q === 10000 ? 14 : 0)}" y="${h - B + 22}" text-anchor="middle">${q.toLocaleString()}</text>`).join("") + `<text x="${L}" y="${h - 4}">Score checks per poster</text>`;
+    const line = (rows, c) => `<polyline fill="none" stroke="var(${c})" stroke-width="3" points="${rows.map(r => X(r.queries) + "," + Y(r.clean)).join(" ")}"/>` + rows.map(r => `<circle cx="${X(r.queries)}" cy="${Y(r.clean)}" r="6" fill="var(${c})"/>`).join("");
+    const an = a.rows.filter(r => r.method.startsWith("Annealing")), rp = a.rows.filter(r => r.method.startsWith("RL policy"));
+    o += line(an, "--c") + line(rp, "--m") + `<circle cx="${X(gr.queries)}" cy="${Y(gr.clean)}" r="6" fill="var(--c)"/><text x="${X(gr.queries)}" y="${Y(gr.clean) + 24}" text-anchor="middle">Greedy</text>`;
+    o += `<text x="${X(0)}" y="${Y(rl.clean) + 28}" style="fill:var(--m);font-weight:700">RL policy</text><text x="${X(1000) + 12}" y="${Y(an[2].clean) + 24}" style="fill:var(--c);font-weight:700">Annealing</text>`;
+    s.innerHTML = o;
+  };
+  const ro = new ResizeObserver(draw); ro.observe(s); draw();
+}
+
+// ---- loop ----
+newBrief(seeded); newRace(rng(5)); raceText(); drawTally(); results();
+setTimeout(() => { if (t === HORIZON && trace.length === 1) start(); }, 900);
+setTimeout(() => { if (!R.go && !tally.n) R.go = true; }, 900);
+let last = 0, lastR = 0, lastW = 0;
+if (document.fonts) document.fonts.ready.then(() => { dirty = raceDirty = true; });
+function frame(now) {
+  if (now - lastW > 130) { lastW = now; wander(now); }
+  last = Math.max(last, now - 260); lastR = Math.max(lastR, now - 340);   // catch up, but never by more than 3 moves
+  while (t < HORIZON && now - last > 85) { last += 85; policyMove(); }
+  while (R.go && now - lastR > 110) { lastR += 110; raceTick(); raceText(); }
+  if (ease(show, S, drag ? .5 : .3) || dirty) { poster(cv, show, THEMES[theme], { hi, odds }); dirty = false; }
+  R.show.forEach((d, i) => { if (ease(d, R.s[i]) || raceDirty) poster($("r" + i), d, R.th); });
+  raceDirty = false;
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+new ResizeObserver(() => { dirty = raceDirty = true; drawTrace(); }).observe(cv);
+}
+</script>
+</body>
+</html>
