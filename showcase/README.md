@@ -21,16 +21,18 @@ In the demo you can:
 ## Results
 
 <!--RESULTS-->
-1,000 held-out posters (500 for the larger sizes), from one training run; two more are in progress. *Clean* means no overlap, photo subject fully visible and reading order correct.
+1,000 held-out posters (500 for the larger sizes), averaged over 3 training runs. *Clean* means no overlap, photo subject fully visible and reading order correct.
 
 | Method | Score checks per poster | Score | Clean, 3 to 6 elements | Clean, 7 to 8 (never trained) |
 |---|---:|---:|---:|---:|
-| **RL policy** | 0 | 0.952 | 83.7% | 45.0% |
-| RL policy, best of 8 | 8 | 0.971 | 87.0% | 57.6% |
+| **RL policy** | 0 | 0.953 | 83.0% | 45.3% |
+| RL policy, best of 8 | 8 | 0.971 | 86.5% | 57.1% |
 | Greedy search | 318 | 0.394 | 19.8% | 2.8% |
 | Simulated annealing | 1,000 | 0.743 | 53.0% | 12.4% |
 | Simulated annealing | 10,000 | 0.955 | 84.3% | 37.4% |
-| Same network, gamma = 0 | 0 | 0.378 | 22.0% | 2.2% |
+| Same network, gamma = 0 | 0 | 0.386 | 22.4% | 3.0% |
+
+Clean rate by training run: 83.7%, 81.8%, 83.5%.
 <!--/RESULTS-->
 
 Full tables with intervals, including the sizes it never trained on: [`RESULTS.md`](RESULTS.md).
@@ -72,7 +74,10 @@ python -m pytest tests/test_studio.py
 
 - The score is a hand-written rule set, not human judgement. A layout can score 1.0 and still look plain.
 - Elements may touch, because the rules only forbid overlap. The demo draws a few pixels of padding.
-- With a large enough budget, annealing catches up with the policy.
+- With 10,000 score checks, annealing matches the policy on the sizes it trained on.
+- This score is cheap to compute, so fewer checks is not the same as faster. In the browser engine on one laptop
+  (`node tests/timing.mjs`, 60 posters) the policy took about 0.25 s per poster, annealing with 3,000 checks about the
+  same, and annealing with 10,000 about 0.85 s. Neither is optimised, and a smarter incremental score would speed up annealing.
 - `gamma = 0` uses the main run's other hyperparameters, so its gap includes any tuning it would have benefited from.
 - In the demo, changing the layout while the policy is moving is outside its training conditions.
 - The first version of this score had no per-element charge, and the policy traded slivers of overlap for
