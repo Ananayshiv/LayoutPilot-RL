@@ -10,6 +10,14 @@ and watch the layout repair itself.
 
 **[Open the live demo](https://ananayshiv.github.io/LayoutPilot-RL/)**, or download [`LayoutPilot-Live.html`](LayoutPilot-Live.html) and open it. One file, no server, works offline.
 
+In the demo you can:
+
+- drag the photo or any box, or let the photo wander, and watch the policy adapt
+- see the odds it gives each move, what each box attends to, and the critic's forecast of the final score
+- pause, step through and rewind an episode
+- add elements and photos, up to sizes it never trained on
+- race it against greedy search, simulated annealing and the same network trained without lookahead
+
 ## Results
 
 <!--RESULTS-->

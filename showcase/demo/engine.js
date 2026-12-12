@@ -116,6 +116,7 @@ class Net {
     });
     const relu = v => { for (let i = 0; i < v.length; i++) if (v[i] < 0) v[i] = 0; return v; };
     const bias = this.lin("pair.2", relu(this.lin("pair.0", pair, T * T)), T * T), hd = D / H;
+    const seen = new Float32Array(T * T);
     let x = this.lin("embed", tok, T);
     for (let l = 0; l < L; l++) {
       const B = `blocks.${l}.`, qkv = this.lin(B + "qkv", this.ln(B + "n1", x, T), T), mix = new Float32Array(T * D);
@@ -129,6 +130,7 @@ class Net {
           mx = Math.max(mx, att[j]);
         }
         for (let j = 0; j < T; j++) z += (att[j] = Math.exp(att[j] - mx));
+        if (l === L - 1) for (let j = 0; j < T; j++) seen[i * T + j] += att[j] / z / H;
         for (let j = 0; j < T; j++) for (let k = 0; k < hd; k++) mix[i * D + h * hd + k] += att[j] / z * qkv[j * 3 * D + 2 * D + h * hd + k];
       }
       const o = this.lin(B + "out", mix, T);
@@ -142,6 +144,8 @@ class Net {
     const out = new Float32Array(65).fill(-1e9);
     out.set(this.lin("move", x, n), 0);
     out[STAY] = this.lin("stay", pooled, 1)[0];
+    this.att = seen;                        // last layer, averaged over heads: row = reader, column = what it reads
+    if (this.p["value.0.weight"]) this.value = this.lin("value.2", relu(this.lin("value.0", pooled, 1)), 1)[0];
     return out;
   }
   act(s, t) { const l = this.forward(s, t); let b = 0; for (let i = 1; i < 65; i++) if (l[i] > l[b]) b = i; return { a: b, logits: l }; }
